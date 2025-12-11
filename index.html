@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Піксельний Арт Редактор</title>
+    <!-- Підключення Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Стиль шрифту Inter -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Світло-сірий фон */
+        }
+        /* Стилі для канвасу, щоб він був квадратним і адаптивним */
+        #pixelCanvasContainer {
+            width: 100%;
+            max-width: 600px; /* Максимальна ширина для великих екранів */
+            aspect-ratio: 1 / 1;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border-radius: 1rem;
+            overflow: hidden;
+            background-color: #fff;
+        }
+        #pixelCanvas {
+            display: block;
+            touch-action: none; /* Запобігає прокручуванню на мобільних під час малювання */
+        }
+        /* Стиль для кнопки завантаження */
+        .action-button {
+            transition: all 0.3s ease;
+            transform: translateY(0);
+        }
+        .action-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.5);
+        }
+        /* Стиль для невеликих кнопок інструментів */
+        .tool-button-small {
+            font-size: 0.875rem; /* text-sm */
+            line-height: 1.25rem;
+            min-width: 60px; /* Мінімум для розміщення іконок */
+        }
+        /* Приховання стандартного вигляду input type="range" */
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #d1d5db;
+            border-radius: 4px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            box-shadow: 0 0 2px rgba(0,0,0,0.5);
+        }
+        
+        /* Стилі для модального вікна */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        /* Стиль для елементів вилітаючого списку */
+        .flyout-item {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem 1rem;
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+        .flyout-item:hover {
+            background-color: #f3f4f6;
+        }
+
+        /* Стиль для спінера завантаження */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+    
+    <!-- HEADER -->
+    <header class="bg-white shadow-md p-4 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold text-gray-900">
+                🎨 PixelCraft Studio
+            </h1>
+            <span class="text-sm text-gray-500 hidden sm:inline">
+                Ваш інструмент для піксельного мистецтва
+            </span>
+        </div>
+    </header>
+
+    <!-- ОСНОВНИЙ КОНТЕНТ -->
+    <main class="flex-grow p-4 sm:p-8 flex flex-col items-center">
+        <div class="max-w-4xl w-full">
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-8 text-center">
+                Онлайн Редактор
+            </h2>
+
+            <!-- Контрольна панель -->
+            <div class="bg-white p-6 rounded-xl shadow-lg mb-8 space-y-4">
+                
+                <!-- РЯДОК 1: Основні Інструменти та Сітка -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 items-end">
+                    <!-- Вибір кольору -->
+                    <div class="col-span-1">
+                        <label for="colorPicker" class="block text-sm font-medium text-gray-700 mb-1">Колір</label>
+                        <input type="color" id="colorPicker" value="#3b82f6" class="w-full h-10 rounded-lg border-2 border-gray-300 cursor-pointer">
+                    </div>
+                    
+                    <!-- Вибір розміру сітки -->
+                    <div class="col-span-1">
+                        <label for="gridSizeSlider" class="block text-sm font-medium text-gray-700 mb-1">
+                            Розмір сітки: <span id="gridSizeValue" class="font-semibold text-blue-600">16x16</span>
+                        </label>
+                        <input type="range" id="gridSizeSlider" min="8" max="64" step="8" value="16" class="w-full">
+                    </div>
+
+                    <!-- Вибір інструменту (Вилітаючий список) -->
+                    <div class="col-span-2 md:col-span-1 relative">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Інструмент</label>
+                        
+                        <!-- Головна кнопка для відкриття списку -->
+                        <button id="mainToolButton" class="w-full bg-blue-600 text-white font-semibold py-2 px-3 rounded-lg hover:bg-blue-700 transition duration-150 shadow-md flex items-center justify-center space-x-2">
+                            <span id="toolIcon">✏️</span>
+                            <span>Олівець</span>
+                            <!-- Іконка стрілки вниз -->
+                            <svg id="toolArrow" class="w-4 h-4 ml-1 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+
+                        <!-- Вилітаючий список інструментів -->
+                        <div id="toolFlyout" class="absolute hidden top-full mt-2 w-48 bg-white rounded-lg shadow-xl z-10 border border-gray-200 right-0">
+                            <div id="penToolButton" data-tool="pen" class="flyout-item rounded-t-lg">
+                                <span class="mr-2">✏️</span> Олівець
+                            </div>
+                            <div id="rainbowToolButton" data-tool="rainbow" class="flyout-item">
+                                <span class="mr-2">🌈</span> Райдужний Олівець
+                            </div>
+                            <div id="randomToolButton" data-tool="random" class="flyout-item">
+                                <span class="mr-2">🎲</span> Рандомний Пензлик
+                            </div>
+                            <div id="eraserToolButton" data-tool="eraser" class="flyout-item">
+                                <span class="mr-2">🧼</span> Гумка
+                            </div>
+                            <div id="fillToolButton" data-tool="fill" class="flyout-item rounded-b-lg">
+                                <span class="mr-2">🧺</span> Заливка
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Кнопки очищення/збереження/генерації -->
+                    <div class="flex space-x-2 col-span-2 md:col-span-1">
+                        <button id="clearButton" class="flex-1 bg-yellow-500 text-white font-semibold py-2 px-3 rounded-lg hover:bg-yellow-600 transition duration-150 shadow-md">
+                            Очистити
+                        </button>
+                        <button id="aiGenerateButton" class="action-button flex-1 bg-green-500 text-white font-semibold py-2 px-3 rounded-lg hover:bg-green-600 transition duration-150 shadow-lg">
+                            Генерувати 🤖
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- РЯДОК 2: Додаткові Дії та Ефекти -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 items-end pt-4 border-t border-gray-100">
+                    
+                    <!-- Секція Ефектів (Flyout Menu) -->
+                    <div class="col-span-2 md:col-span-2 relative">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Ефекти та Фільтри</label>
+                        
+                        <!-- Головна кнопка для відкриття списку ефектів -->
+                        <button id="mainEffectButton" class="w-full bg-red-600 text-white font-semibold py-2 px-3 rounded-lg hover:bg-red-700 transition duration-150 shadow-md flex items-center justify-center space-x-2">
+                            <span id="effectIcon">🔄</span>
+                            <span id="effectNameDisplay">Негатив (Інверсія)</span>
+                            <!-- Іконка стрілки вниз -->
+                            <svg id="effectArrow" class="w-4 h-4 ml-1 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+
+                        <!-- Вилітаючий список ефектів -->
+                        <div id="effectFlyout" class="absolute hidden top-full mt-2 w-56 bg-white rounded-lg shadow-xl z-10 border border-gray-200 left-0 md:left-auto md:right-0">
+                            <div id="negativeEffectItem" data-effect="negative" class="flyout-item rounded-t-lg">
+                                <span class="mr-2">🔄</span> Негатив (Інверсія)
+                            </div>
+                            <div id="grayscaleEffectItem" data-effect="grayscale" class="flyout-item">
+                                <span class="mr-2">⚫⚪</span> Відтінки Сірого
+                            </div>
+                            <div id="sepiaEffectItem" data-effect="sepia" class="flyout-item">
+                                <span class="mr-2">🍂</span> Сепія
+                            </div>
+                            <div id="brightenEffectItem" data-effect="brighten" class="flyout-item">
+                                <span class="mr-2">🔆</span> Зробити Яскравішим
+                            </div>
+                            <div id="darkenEffectItem" data-effect="darken" class="flyout-item">
+                                <span class="mr-2">⚫</span> Зробити Темнішим
+                            </div>
+                            <div id="nightEffectItem" data-effect="night" class="flyout-item">
+                                <span class="mr-2">🌙</span> Нічний Ефект
+                            </div>
+                            <div id="iceEffectItem" data-effect="ice" class="flyout-item rounded-b-lg">
+                                <span class="mr-2">❄️</span> Ефект Криги
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Кнопки Галерея, Зберегти та Завантаження PNG -->
+                    <div class="col-span-2 md:col-span-2 flex space-x-2">
+                        <button id="saveButton" class="action-button flex-1 bg-indigo-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-600 transition duration-150 shadow-lg">
+                            Зберегти 💾
+                        </button>
+                        <button id="galleryButton" class="action-button flex-1 bg-purple-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-purple-700 transition duration-150 shadow-lg">
+                            Галерея 🖼️
+                        </button>
+                        <button id="downloadButton" class="action-button flex-1 bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-150 shadow-lg">
+                            Завантажити PNG
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Контейнер для канвасу -->
+            <div id="pixelCanvasContainer" class="mx-auto">
+                <canvas id="pixelCanvas" width="600" height="600"></canvas>
+            </div>
+
+            <p class="text-center text-gray-500 mt-4 text-sm sm:text-base">
+                Олівець/Гумка/Райдуга/Рандом: Клацніть або перетягніть. Заливка: Клацніть один раз.
+            </p>
+            
+            <!-- Місце для повідомлень про стан -->
+            <div id="statusMessage" class="text-center mt-4 p-3 bg-green-100 text-green-700 rounded-lg hidden" role="alert"></div>
+
+            <!-- Ініціалізація Firebase -->
+            <div id="firebase-init-status" class="text-xs text-gray-400 mt-8 text-center"></div>
+
+        </div>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-gray-800 text-white p-4 mt-8">
+        <div class="max-w-7xl mx-auto text-center text-sm space-y-2">
+            <p>
+                © 2025 PixelCraft Studio. Усі права захищені.
+            </p>
+            <p class="text-gray-400">
+                Створено за допомогою Canvas, Tailwind CSS та Firebase Firestore для зберігання даних.
+            </p>
+        </div>
+    </footer>
+
+    <!-- Модальне вікно Галереї -->
+    <div id="galleryModal" class="modal-overlay hidden">
+        <div class="bg-white rounded-xl shadow-2xl w-11/12 md:w-3/4 lg:w-1/2 max-h-[90vh] flex flex-col">
+            <!-- Заголовок модального вікна -->
+            <div class="p-6 border-b flex justify-between items-center">
+                <h2 class="text-2xl font-bold text-gray-900">Ваша Піксельна Галерея</h2>
+                <button id="closeGalleryButton" class="text-gray-400 hover:text-gray-600 transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Список збережених робіт -->
+            <div id="galleryList" class="p-4 overflow-y-auto flex-1">
+                <!-- Сюди буде завантажуватися список артів з Firestore -->
+                <p class="text-center text-gray-500 py-4">Завантаження галереї...</p>
+            </div>
+            
+            <!-- Підвал -->
+            <div class="p-4 border-t text-sm text-gray-500 text-center">
+                Зберігається у вашому особистому сховищі Firebase.
+            </div>
+        </div>
+    </div>
+    
+    <!-- Модальне вікно Генерації Зображення -->
+    <div id="generateModal" class="modal-overlay hidden">
+        <div class="bg-white rounded-xl shadow-2xl w-11/12 md:w-2/3 lg:w-1/3 max-h-[90vh] flex flex-col">
+            <!-- Заголовок -->
+            <div class="p-6 border-b flex justify-between items-center">
+                <h2 class="text-2xl font-bold text-gray-900">Генерувати Піксельний Арт 🤖</h2>
+                <button id="closeGenerateButton" class="text-gray-400 hover:text-gray-600 transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Форма Генерації -->
+            <div class="p-6 flex-1 space-y-4">
+                <div>
+                    <label for="promptInput" class="block text-sm font-medium text-gray-700 mb-1">Опишіть, що ви хочете створити (англійською для кращого результату):</label>
+                    <textarea id="promptInput" rows="3" class="w-full border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 p-2" placeholder="Наприклад: A cute cat wearing a spacesuit, pixel art, 32x32"></textarea>
+                </div>
+                
+                <p class="text-sm text-gray-500">
+                    Згенероване зображення буде перетворено та завантажено на ваш поточний канвас. Рекомендується використовувати розмір сітки 32x32 або 64x64.
+                </p>
+                
+                <!-- Завантажувач/Результат -->
+                <div id="generationResult" class="min-h-[100px] flex items-center justify-center p-4 border border-dashed border-gray-300 rounded-lg bg-gray-50">
+                    <p class="text-gray-400 text-sm" id="resultText">Зображення з'явиться тут.</p>
+                </div>
+            </div>
+            
+            <!-- Кнопка дії -->
+            <div class="p-6 border-t">
+                <button id="startGenerationButton" class="w-full bg-green-500 text-white font-bold py-3 rounded-lg hover:bg-green-600 transition duration-150 shadow-md flex items-center justify-center space-x-2" disabled>
+                    <span id="genButtonIcon">Створити!</span>
+                    <div id="genButtonSpinner" class="spinner hidden"></div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module">
+        // Імпорти Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, onSnapshot, collection, query, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        setLogLevel('Debug');
+
+        // Глобальні змінні середовища
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        const apiKey = ""; // API ключ для LLM
+
+        let db, auth, userId = null;
+        let isAuthReady = false;
+
+        /**
+         * Ініціалізація Firebase та аутентифікація.
+         */
+        async function setupFirebase() {
+            if (!firebaseConfig) {
+                console.warn("Firebase config not available. Skipping Firebase setup.");
+                document.getElementById('firebase-init-status').textContent = "Firebase не ініціалізовано (конфігурація відсутня).";
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // 1. Спробувати аутентифікувати користувача
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // 2. Налаштувати слухача стану аутентифікації
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('firebase-init-status').textContent = `Firebase ініціалізовано. Користувач ID: ${userId} | App ID: ${appId}`;
+                        isAuthReady = true;
+                        setupGalleryListener(); // Почати слухати збережені арти
+                    } else {
+                        document.getElementById('firebase-init-status').textContent = "Firebase: Користувач вийшов.";
+                        isAuthReady = false;
+                    }
+                    // Активація кнопки генерації після завершення аутентифікації
+                    document.getElementById('startGenerationButton').disabled = false;
+                });
+
+            } catch (error) {
+                console.error("Firebase setup failed:", error);
+                document.getElementById('firebase-init-status').textContent = `Помилка ініціалізації Firebase: ${error.message}`;
+            }
+        }
+
+        // ---------------------------------------------
+        // Логіка Піксельного Редактора та Firebase
+        // ---------------------------------------------
+
+        const canvas = document.getElementById('pixelCanvas');
+        const ctx = canvas.getContext('2d');
+        const colorPicker = document.getElementById('colorPicker');
+        const gridSizeSlider = document.getElementById('gridSizeSlider');
+        const gridSizeValueDisplay = document.getElementById('gridSizeValue');
+        const clearButton = document.getElementById('clearButton');
+        const downloadButton = document.getElementById('downloadButton');
+        const canvasContainer = document.getElementById('pixelCanvasContainer');
+        const statusMessage = document.getElementById('statusMessage');
+        
+        // Елементи для Інструментів
+        const mainToolButton = document.getElementById('mainToolButton');
+        const toolIcon = document.getElementById('toolIcon');
+        const toolNameDisplay = mainToolButton.querySelector('span:nth-child(2)');
+        const toolFlyout = document.getElementById('toolFlyout');
+        const toolArrow = document.getElementById('toolArrow');
+
+        // Елементи для Ефектів
+        const mainEffectButton = document.getElementById('mainEffectButton');
+        const effectIcon = document.getElementById('effectIcon');
+        const effectNameDisplay = document.getElementById('effectNameDisplay');
+        const effectFlyout = document.getElementById('effectFlyout');
+        const effectArrow = document.getElementById('effectArrow');
+        
+        // Елементи для Галереї/Збереження
+        const saveButton = document.getElementById('saveButton');
+        const galleryButton = document.getElementById('galleryButton');
+        const galleryModal = document.getElementById('galleryModal');
+        const galleryList = document.getElementById('galleryList');
+        
+        // Елементи для Генерації
+        const aiGenerateButton = document.getElementById('aiGenerateButton');
+        const generateModal = document.getElementById('generateModal');
+        const promptInput = document.getElementById('promptInput');
+        const startGenerationButton = document.getElementById('startGenerationButton');
+        const resultText = document.getElementById('resultText');
+        const genButtonIcon = document.getElementById('genButtonIcon');
+        const genButtonSpinner = document.getElementById('genButtonSpinner');
+
+
+        let GRID_SIZE = parseInt(gridSizeSlider.value);
+        let PIXEL_DATA = [];
+        let currentColor = colorPicker.value;
+        let isDrawing = false;
+        let currentTool = 'pen'; 
+        let currentEffect = 'negative'; // Поточний вибраний ефект для відображення на кнопці
+        let savedArts = []; // Локальне сховище для завантажених робіт
+
+        const toolMap = {
+            'pen': { icon: '✏️', name: 'Олівець', color: 'bg-blue-600' },
+            'rainbow': { icon: '🌈', name: 'Райдужний', color: 'bg-pink-600' },
+            'random': { icon: '🎲', name: 'Рандом', color: 'bg-green-600' },
+            'eraser': { icon: '🧼', name: 'Гумка', color: 'bg-yellow-600' }, 
+            'fill': { icon: '🧺', name: 'Заливка', color: 'bg-indigo-600' }
+        };
+
+        const effectMap = {
+            'negative': { icon: '🔄', name: 'Негатив (Інверсія)', color: 'bg-red-600' },
+            'grayscale': { icon: '⚫⚪', name: 'Відтінки Сірого', color: 'bg-red-600' },
+            'sepia': { icon: '🍂', name: 'Сепія', color: 'bg-red-600' },
+            'brighten': { icon: '🔆', name: 'Зробити Яскравішим', color: 'bg-red-600' },
+            'darken': { icon: '⚫', name: 'Зробити Темнішим', color: 'bg-red-600' },
+            'night': { icon: '🌙', name: 'Нічний Ефект', color: 'bg-red-600' },
+            'ice': { icon: '❄️', name: 'Ефект Криги', color: 'bg-red-600' }
+        };
+
+        // Кольори для райдужного олівця та індекс для циклу
+        const RAINBOW_COLORS = ['#ff0000', '#ff8800', '#ffff00', '#00ff00', '#0000ff', '#4b0082', '#9400d3']; 
+        let rainbowIndex = 0;
+
+        // Допоміжні функції для роботи з кольорами
+
+        /**
+         * Конвертує HEX-код кольору у об'єкт RGB.
+         * @param {string} hex - Шістнадцятковий код кольору (наприклад, #1a2b3c).
+         * @returns {{r: number, g: number, b: number}} Об'єкт з компонентами RGB.
+         */
+        function hexToRgb(hex) {
+            if (!hex) return { r: 0, g: 0, b: 0 };
+            const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
+            hex = hex.replace(shorthandRegex, function(m, r, g, b) {
+                return r + r + g + g + b + b;
+            });
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16),
+                g: parseInt(result[2], 16),
+                b: parseInt(result[3], 16)
+            } : null;
+        }
+
+        /**
+         * Конвертує компоненти RGB у HEX-код кольору.
+         * @param {number} r - Червоний компонент (0-255).
+         * @param {number} g - Зелений компонент (0-255).
+         * @param {number} b - Синій компонент (0-255).
+         * @returns {string} Шістнадцятковий код кольору (наприклад, #1a2b3c).
+         */
+        function rgbToHex(r, g, b) {
+            // Обмежуємо значення 0-255, округлюємо
+            r = Math.max(0, Math.min(255, Math.round(r)));
+            g = Math.max(0, Math.min(255, Math.round(g)));
+            b = Math.max(0, Math.min(255, Math.round(b)));
+
+            const componentToHex = (c) => {
+                const hex = c.toString(16);
+                return hex.length === 1 ? "0" + hex : hex;
+            };
+            return "#" + componentToHex(r) + componentToHex(g) + componentToHex(b);
+        }
+        
+        /**
+         * Генерує випадковий шістнадцятковий колір.
+         * @returns {string} Шістнадцятковий код кольору (наприклад, #1a2b3c).
+         */
+        function getRandomColor() {
+            const letters = '0123456789ABCDEF';
+            let color = '#';
+            for (let i = 0; i < 6; i++) {
+                color += letters[Math.floor(Math.random() * 16)];
+            }
+            return color;
+        }
+
+        /**
+         * Ініціалізує сітку з початковим кольором (прозорим або білим).
+         * @param {number} size - Розмір сітки (наприклад, 16 для 16x16).
+         */
+        function initializeGrid(size) {
+            GRID_SIZE = size;
+            PIXEL_DATA = Array(size).fill(0).map(() => Array(size).fill(null)); // null для прозорості
+            resizeCanvas();
+            drawCanvas();
+        }
+
+        /**
+         * Адаптує розмір канвасу до розміру контейнера.
+         */
+        function resizeCanvas() {
+            const containerWidth = canvasContainer.clientWidth;
+            // Встановлюємо розмір канвасу як квадрат
+            canvas.width = containerWidth;
+            canvas.height = containerWidth;
+        }
+
+        /**
+         * Виконує повне перемальовування канвасу на основі PIXEL_DATA.
+         */
+        function drawCanvas() {
+            const cellSize = canvas.width / GRID_SIZE;
+            
+            // 1. Очистити канвас
+            ctx.fillStyle = '#ffffff'; // Залити білим кольором як базовий фон
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 2. Намалювати всі пікселі з PIXEL_DATA
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    if (color) {
+                        ctx.fillStyle = color;
+                        ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
+                    }
+                }
+            }
+
+            // 3. Намалювати сітку
+            ctx.strokeStyle = '#e5e7eb'; // Легкий сірий колір для ліній сітки
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i <= GRID_SIZE; i++) {
+                // Горизонтальні лінії
+                ctx.beginPath();
+                ctx.moveTo(0, i * cellSize);
+                ctx.lineTo(canvas.width, i * cellSize);
+                ctx.stroke();
+
+                // Вертикальні лінії
+                ctx.beginPath();
+                ctx.moveTo(i * cellSize, 0);
+                ctx.lineTo(i * cellSize, canvas.height);
+                ctx.stroke();
+            }
+        }
+
+        /**
+         * Виконує алгоритм заливки Flood Fill.
+         */
+        function floodFill(startRow, startCol, newColor) {
+            const targetColor = PIXEL_DATA[startRow][startCol];
+            
+            // Якщо цільовий колір вже такий самий, як новий колір
+            if (targetColor === newColor) {
+                return;
+            }
+
+            const queue = [[startRow, startCol]];
+            const R = GRID_SIZE;
+            const C = GRID_SIZE;
+
+            while (queue.length > 0) {
+                const [r, c] = queue.shift();
+
+                // Перевірка меж
+                if (r < 0 || r >= R || c < 0 || c >= C) {
+                    continue;
+                }
+
+                // Перевірка кольору: заливаємо тільки пікселі, що відповідають targetColor
+                if (PIXEL_DATA[r][c] !== targetColor) {
+                    continue;
+                }
+
+                // Застосування нового кольору
+                PIXEL_DATA[r][c] = newColor;
+
+                // Додавання сусідів у чергу
+                queue.push([r + 1, c]); 
+                queue.push([r - 1, c]); 
+                queue.push([r, c + 1]); 
+                queue.push([r, c - 1]); 
+            }
+            
+            drawCanvas(); // Повне перемальовування після заливки
+        }
+
+
+        /**
+         * Обробляє подію малювання (зміни кольору пікселя).
+         */
+        function handleDrawing(e, isSingleClick = false) {
+            if (!isDrawing && currentTool !== 'fill' && e.type !== 'mousedown' && e.type !== 'touchstart') return;
+            if (currentTool === 'fill' && !isSingleClick) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            
+            let clientX, clientY;
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            const cellSize = canvas.width / GRID_SIZE;
+            const col = Math.floor(x / cellSize);
+            const row = Math.floor(y / cellSize);
+
+            if (row >= 0 && row < GRID_SIZE && col >= 0 && col < GRID_SIZE) {
+                
+                if (currentTool === 'fill') {
+                    // Колір для заливки: якщо піксель пустий (null), заливаємо кольором, інакше - кольором з палітри
+                    const colorToFill = PIXEL_DATA[row][col] === null ? currentColor : currentColor;
+                    floodFill(row, col, colorToFill);
+                } else {
+                    let colorToApply = null;
+
+                    if (currentTool === 'eraser') {
+                        colorToApply = null;
+                    } else if (currentTool === 'rainbow') {
+                        // Використання наступного кольору веселки
+                        colorToApply = RAINBOW_COLORS[rainbowIndex];
+                        rainbowIndex = (rainbowIndex + 1) % RAINBOW_COLORS.length;
+                    } else if (currentTool === 'random') { // Логіка рандомного пензлика
+                        colorToApply = getRandomColor();
+                    } 
+                    else { // 'pen'
+                        colorToApply = currentColor;
+                    }
+                    
+                    if (PIXEL_DATA[row][col] !== colorToApply) { 
+                        PIXEL_DATA[row][col] = colorToApply;
+                        
+                        if (colorToApply) {
+                            ctx.fillStyle = colorToApply;
+                            ctx.fillRect(col * cellSize, r * cellSize, cellSize, cellSize);
+                        } else {
+                            // Очищення пікселя до білого фону
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(col * cellSize, r * cellSize, cellSize, cellSize);
+                        }
+
+                        // Перемальовування ліній сітки навколо пікселя
+                        drawCanvasLines(col, row, cellSize);
+                    }
+                }
+            }
+        }
+
+        /**
+         * Перемальовує лінії сітки, які могли бути затерті пікселем.
+         */
+        function drawCanvasLines(col, row, cellSize) {
+            ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = 1;
+
+            const linesToRedraw = [
+                [col * cellSize, row * cellSize, (col + 1) * cellSize, row * cellSize],
+                [col * cellSize, (row + 1) * cellSize, (col + 1) * cellSize, (row + 1) * cellSize],
+                [col * cellSize, row * cellSize, col * cellSize, (row + 1) * cellSize],
+                [(col + 1) * cellSize, row * cellSize, (col + 1) * cellSize, (row + 1) * cellSize],
+            ];
+
+            linesToRedraw.forEach(([x1, y1, x2, y2]) => {
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            });
+        }
+        
+        /**
+         * Встановлює активний інструмент і оновлює UI.
+         */
+        function setTool(tool) {
+            currentTool = tool;
+            
+            // Оновлення головної кнопки інструменту
+            const toolInfo = toolMap[tool];
+            toolIcon.textContent = toolInfo.icon;
+            toolNameDisplay.textContent = toolInfo.name;
+            
+            // Зміна кольору головної кнопки
+            const allColors = ['bg-blue-600', 'bg-green-600', 'bg-indigo-600', 'bg-pink-600', 'bg-yellow-600'];
+            const allHoverColors = allColors.map(c => c.replace('600', '700'));
+
+            mainToolButton.classList.remove(...allColors, ...allHoverColors);
+            
+            mainToolButton.classList.add(toolInfo.color, `hover:${toolInfo.color.replace('600', '700')}`);
+            
+            // Приховуємо вилітаючий список
+            toolFlyout.classList.add('hidden');
+            toolArrow.classList.remove('rotate-180');
+        }
+
+        /**
+         * Застосовує ефект негативу (інверсії кольорів) до всього канвасу.
+         */
+        function applyNegativeEffect() {
+            let changesMade = false;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    
+                    // Інвертуємо лише пікселі з кольором (не null)
+                    if (color) {
+                        const rgb = hexToRgb(color);
+                        // Інверсія кожного компонента: 255 - поточне значення
+                        const invertedR = 255 - rgb.r;
+                        const invertedG = 255 - rgb.g;
+                        const invertedB = 255 - rgb.b;
+                        
+                        PIXEL_DATA[r][c] = rgbToHex(invertedR, invertedG, invertedB);
+                        changesMade = true;
+                    }
+                }
+            }
+
+            if (changesMade) {
+                 drawCanvas();
+                 showMessage("Застосовано ефект Негативу (Інверсія кольорів)!", "bg-red-100 text-red-700");
+            } else {
+                 showMessage("Немає кольорових пікселів для інвертування.", "bg-yellow-100 text-yellow-700");
+            }
+        }
+        
+        /**
+         * Застосовує ефект відтінків сірого (Grayscale) до всього канвасу.
+         */
+        function applyGrayscaleEffect() {
+            let changesMade = false;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    
+                    if (color) {
+                        const rgb = hexToRgb(color);
+                        
+                        // Формула для отримання яскравості (Luminosity)
+                        // L = 0.299*R + 0.587*G + 0.114*B
+                        const L = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
+                        
+                        // Встановлюємо R, G, B рівними L
+                        PIXEL_DATA[r][c] = rgbToHex(L, L, L);
+                        changesMade = true;
+                    }
+                }
+            }
+
+            if (changesMade) {
+                 drawCanvas();
+                 showMessage("Застосовано фільтр Відтінки Сірого!", "bg-gray-100 text-gray-700");
+            } else {
+                 showMessage("Немає кольорових пікселів для перетворення.", "bg-yellow-100 text-yellow-700");
+            }
+        }
+        
+        /**
+         * Застосовує ефект Сепії (Sepia) до всього канвасу.
+         */
+        function applySepiaEffect() {
+            let changesMade = false;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    
+                    if (color) {
+                        const rgb = hexToRgb(color);
+                        
+                        // Sepia formula
+                        const newR = (rgb.r * 0.393) + (rgb.g * 0.769) + (rgb.b * 0.189);
+                        const newG = (rgb.r * 0.349) + (rgb.g * 0.686) + (rgb.b * 0.168);
+                        const newB = (rgb.r * 0.272) + (rgb.g * 0.534) + (rgb.b * 0.131);
+                        
+                        PIXEL_DATA[r][c] = rgbToHex(newR, newG, newB);
+                        changesMade = true;
+                    }
+                }
+            }
+
+            if (changesMade) {
+                 drawCanvas();
+                 showMessage("Застосовано фільтр Сепія (Sepia)!", "bg-yellow-100 text-yellow-700");
+            } else {
+                 showMessage("Немає кольорових пікселів для перетворення.", "bg-yellow-100 text-yellow-700");
+            }
+        }
+
+        /**
+         * Застосовує ефект Яскравості (Brighten/Darken) до всього канвасу.
+         * @param {number} factor - Коефіцієнт яскравості (наприклад, 1.3 для яскравіше, 0.7 для темніше).
+         * @param {string} effectName - Назва ефекту для повідомлення.
+         */
+        function applyLuminosityEffect(factor, effectName) {
+            let changesMade = false;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    
+                    if (color) {
+                        const rgb = hexToRgb(color);
+                        
+                        // Adjust each channel, clamping at 255/0 is handled by rgbToHex
+                        const newR = rgb.r * factor;
+                        const newG = rgb.g * factor;
+                        const newB = rgb.b * factor;
+                        
+                        PIXEL_DATA[r][c] = rgbToHex(newR, newG, newB);
+                        changesMade = true;
+                    }
+                }
+            }
+
+            if (changesMade) {
+                 drawCanvas();
+                 showMessage(`Застосовано ефект: ${effectName}!`, "bg-blue-100 text-blue-700");
+            } else {
+                 showMessage("Немає кольорових пікселів для застосування ефекту.", "bg-yellow-100 text-yellow-700");
+            }
+        }
+        
+        /**
+         * Застосовує Нічний Ефект (зміщення до темно-синіх тонів) до всього канвасу.
+         */
+        function applyNightEffect() {
+            let changesMade = false;
+            const darknessFactor = 0.6; // Загальне затемнення
+            
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    
+                    if (color) {
+                        const rgb = hexToRgb(color);
+                        
+                        // Зменшуємо R і G, залишаємо B більш виразним
+                        // Це простий спосіб зсунути колірний баланс до синього та зробити його темним
+                        let newR = (rgb.r * 0.25 + rgb.g * 0.05 + rgb.b * 0.05) * darknessFactor;
+                        let newG = (rgb.r * 0.05 + rgb.g * 0.35 + rgb.b * 0.1) * darknessFactor;
+                        let newB = (rgb.r * 0.15 + rgb.g * 0.25 + rgb.b * 0.6) * darknessFactor;
+
+                        PIXEL_DATA[r][c] = rgbToHex(newR, newG, newB);
+                        changesMade = true;
+                    }
+                }
+            }
+
+            if (changesMade) {
+                 drawCanvas();
+                 showMessage("Застосовано фільтр Нічний Ефект 🌙!", "bg-indigo-100 text-indigo-700");
+            } else {
+                 showMessage("Немає кольорових пікселів для застосування ефекту.", "bg-yellow-100 text-yellow-700");
+            }
+        }
+
+        /**
+         * Застосовує Ефект Криги (зміщення до холодних синьо-білих тонів) до всього канвасу.
+         */
+        function applyIceEffect() {
+            let changesMade = false;
+            
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    
+                    if (color) {
+                        const rgb = hexToRgb(color);
+                        
+                        // 1. Обчислюємо середнє значення (для десатурації)
+                        const avg = (rgb.r + rgb.g + rgb.b) / 3;
+                        
+                        // 2. Зміщення кольорів до холодних синьо-білих тонів
+                        // Зменшуємо R, G і підсилюємо B, додаючи загальну яскравість (білий тон)
+                        // Це простий фільтр для надання холодного, крижаного вигляду
+                        let newR = avg * 0.8 + 20; // Зменшуємо червоний/теплий
+                        let newG = avg * 0.9 + 40; // Зменшуємо зелений/теплий
+                        let newB = avg * 1.2 + 60; // Підсилюємо синій/холодний
+                        
+                        PIXEL_DATA[r][c] = rgbToHex(newR, newG, newB);
+                        changesMade = true;
+                    }
+                }
+            }
+
+            if (changesMade) {
+                 drawCanvas();
+                 showMessage("Застосовано Ефект Криги ❄️!", "bg-blue-100 text-blue-700");
+            } else {
+                 showMessage("Немає кольорових пікселів для застосування ефекту.", "bg-yellow-100 text-yellow-700");
+            }
+        }
+
+
+        /**
+         * Встановлює активний ефект і оновлює UI.
+         */
+        function setEffect(effect) {
+            currentEffect = effect;
+            
+            // Оновлення головної кнопки ефекту
+            const effectInfo = effectMap[effect];
+            effectIcon.textContent = effectInfo.icon;
+            effectNameDisplay.textContent = effectInfo.name;
+            
+            // Приховуємо вилітаючий список
+            effectFlyout.classList.add('hidden');
+            effectArrow.classList.remove('rotate-180');
+
+            // Застосовуємо вибраний ефект негайно
+            if (effect === 'negative') {
+                applyNegativeEffect();
+            } else if (effect === 'grayscale') {
+                applyGrayscaleEffect();
+            } else if (effect === 'sepia') {
+                applySepiaEffect();
+            } else if (effect === 'brighten') {
+                applyLuminosityEffect(1.3, effectInfo.name); // Підвищуємо яскравість на 30%
+            } else if (effect === 'darken') {
+                applyLuminosityEffect(0.7, effectInfo.name); // Знижуємо яскравість на 30%
+            } else if (effect === 'night') {
+                applyNightEffect();
+            } else if (effect === 'ice') { // Обробка нового ефекту "Крига"
+                applyIceEffect();
+            }
+        }
+
+        /**
+         * Відображає тимчасове повідомлення про стан.
+         */
+        function showMessage(text, classes) {
+            statusMessage.textContent = text;
+            statusMessage.className = `text-center mt-4 p-3 rounded-lg ${classes}`;
+            statusMessage.classList.remove('hidden');
+            setTimeout(() => {
+                statusMessage.classList.add('hidden');
+            }, 3000);
+        }
+
+        /**
+         * Отримує посилання на колекцію Firestore для особистих робіт.
+         */
+        function getCollectionRef() {
+            if (!db || !userId) return null;
+            // Приватний шлях: /artifacts/{appId}/users/{userId}/saved_art
+            return collection(db, 'artifacts', appId, 'users', userId, 'saved_art');
+        }
+
+        /**
+         * Зберігає поточний арт у Firestore.
+         */
+        async function saveArt() {
+            if (!isAuthReady) {
+                showMessage("Помилка: Аутентифікація не завершена. Зачекайте.", "bg-red-100 text-red-700");
+                return;
+            }
+            
+            const artName = prompt("Введіть назву для вашого шедевру:"); 
+
+            if (!artName || artName.trim() === "") {
+                showMessage("Збереження скасовано.", "bg-yellow-100 text-yellow-700");
+                return;
+            }
+            
+            try {
+                // Збереження даних як JSON-рядок (серіалізація вкладеного масиву)
+                const docRef = await addDoc(getCollectionRef(), {
+                    name: artName.trim(),
+                    gridSize: GRID_SIZE,
+                    data: JSON.stringify(PIXEL_DATA), 
+                    createdAt: Date.now()
+                });
+                showMessage(`Збережено як: "${artName.trim()}"`, "bg-green-100 text-green-700");
+            } catch (e) {
+                console.error("Помилка при збереженні документа: ", e);
+                showMessage("Помилка при збереженні!", "bg-red-100 text-red-700");
+            }
+        }
+
+        /**
+         * Налаштовує слухача, який оновлює список savedArts у реальному часі.
+         */
+        function setupGalleryListener() {
+            const colRef = getCollectionRef();
+            if (!colRef) return;
+
+            // Використовуємо onSnapshot для отримання оновлень у реальному часі
+            onSnapshot(colRef, (snapshot) => {
+                savedArts = [];
+                snapshot.forEach((doc) => {
+                    savedArts.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // Сортування за датою створення (найновіші зверху) в пам'яті
+                savedArts.sort((a, b) => b.createdAt - a.createdAt);
+                
+                renderGalleryList();
+            }, (error) => {
+                console.error("Помилка слухача галереї: ", error);
+                showMessage("Помилка завантаження галереї.", "bg-red-100 text-red-700");
+            });
+        }
+
+        /**
+         * Рендерить список робіт у модальному вікні Галереї.
+         */
+        function renderGalleryList() {
+            galleryList.innerHTML = '';
+            
+            if (savedArts.length === 0) {
+                galleryList.innerHTML = '<p class="text-gray-500 text-center py-4">Ваша галерея порожня. Збережіть свій перший арт!</p>';
+                return;
+            }
+
+            savedArts.forEach(art => {
+                const item = document.createElement('div');
+                item.className = 'flex justify-between items-center p-3 bg-gray-50 hover:bg-gray-100 rounded-lg shadow-sm mb-2 transition duration-150';
+                
+                // Кнопка Завантажити
+                const loadBtn = document.createElement('button');
+                loadBtn.textContent = `${art.name} (${art.gridSize}x${art.gridSize})`;
+                loadBtn.className = 'text-left font-medium text-gray-800 hover:text-blue-600 transition duration-150 truncate flex-1';
+                loadBtn.title = `Клікніть, щоб завантажити "${art.name}"`;
+                loadBtn.onclick = () => loadArtFromFirestore(art);
+                
+                // Кнопка Видалити
+                const deleteBtn = document.createElement('button');
+                deleteBtn.innerHTML = '❌ <span class="hidden sm:inline">Видалити</span>';
+                deleteBtn.className = 'ml-4 p-2 text-sm text-red-500 rounded-lg hover:bg-red-100 transition duration-150';
+                deleteBtn.title = 'Видалити';
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation(); // Запобігти завантаженню при кліку на кнопку видалення
+                    deleteArt(art.id, art.name);
+                };
+                
+                item.appendChild(loadBtn);
+                item.appendChild(deleteBtn);
+                galleryList.appendChild(item);
+            });
+        }
+
+        /**
+         * Завантажує вибраний арт на канвас.
+         */
+        function loadArtFromFirestore(art) {
+            try {
+                // Десеріалізація даних
+                const data = JSON.parse(art.data);
+                
+                GRID_SIZE = art.gridSize;
+                PIXEL_DATA = data;
+                
+                gridSizeSlider.value = GRID_SIZE;
+                gridSizeValueDisplay.textContent = `${GRID_SIZE}x${GRID_SIZE}`;
+
+                resizeCanvas();
+                drawCanvas();
+                
+                showMessage(`Завантажено: "${art.name}"`, "bg-green-100 text-green-700");
+                galleryModal.classList.add('hidden'); // Закрити галерею
+            } catch (e) {
+                console.error("Помилка при завантаженні/парсингу даних: ", e);
+                showMessage("Помилка завантаження даних!", "bg-red-100 text-red-700");
+            }
+        }
+
+        /**
+         * Видаляє арт з Firestore.
+         */
+        async function deleteArt(docId, name) {
+            if (!isAuthReady) {
+                showMessage("Помилка: Аутентифікація не завершена.", "bg-red-100 text-red-700");
+                return;
+            }
+
+            // Використовуємо prompt як замінник confirm() для підтвердження
+            const confirmation = prompt(`Ви впевнені, що хочете видалити "${name}"?\n(Введіть 'так' для підтвердження)`);
+            if (confirmation?.toLowerCase() !== 'так') {
+                return;
+            }
+
+            try {
+                await deleteDoc(doc(getCollectionRef(), docId));
+                // Список автоматично оновиться через onSnapshot
+                showMessage(`Видалено: "${name}"`, "bg-red-100 text-red-700");
+            } catch (e) {
+                console.error("Помилка при видаленні документа: ", e);
+                showMessage("Помилка при видаленні!", "bg-red-100 text-red-700");
+            }
+        }
+
+        // ---------------------------------------------
+        // Логіка Генерації Зображень
+        // ---------------------------------------------
+        
+        /**
+         * Виконує генерацію зображення за допомогою LLM (Gemini).
+         * @param {string} prompt - Текстовий опис для генерації.
+         */
+        async function generateArtFromPrompt(prompt) {
+            // Використання моделі Gemini 2.5 Flash Image Preview
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`;
+            
+            // Вмикаємо індикатор завантаження
+            genButtonIcon.textContent = "Створення...";
+            genButtonSpinner.classList.remove('hidden');
+            startGenerationButton.disabled = true;
+            resultText.innerHTML = '<p class="text-gray-600">Генерація зображення. Це може зайняти до хвилини...</p>';
+
+
+            // Створення повного промпту, щоб забезпечити піксельний стиль
+            const fullPrompt = `${prompt}, 32-bit pixel art, 32x32 resolution, retro game style, clean lines, no anti-aliasing`;
+            
+            const payload = { 
+                contents: [{
+                    parts: [{ text: fullPrompt }]
+                }],
+                generationConfig: {
+                    // Важливо: запит на отримання модальності IMAGE
+                    responseModalities: ['TEXT', 'IMAGE'] 
+                },
+            };
+
+            let response;
+            try {
+                // Використання експоненційної затримки для обробки помилок
+                for (let i = 0; i < 4; i++) {
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status !== 429) break; // Не 429 (Too Many Requests), виходимо
+                    
+                    const delay = Math.pow(2, i) * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                
+                // --- ЗМІНА ЛОГІКИ ВИЛУЧЕННЯ BASE64 ДАНИХ ДЛЯ GEMINI ---
+                const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+                // --------------------------------------------------------
+
+                
+                // Перевірка результату
+                if (base64Data) {
+                    const imageUrl = `data:image/png;base64,${base64Data}`;
+                    
+                    // Відображення результату в модальному вікні
+                    resultText.innerHTML = `<img src="${imageUrl}" alt="Generated Pixel Art" class="w-full h-auto object-contain rounded-lg border-4 border-white shadow-xl">`;
+                    
+                    // Автоматичне завантаження на канвас
+                    await loadBase64ImageToCanvas(imageUrl);
+
+                    showMessage("Піксельний арт успішно згенеровано та завантажено!", "bg-green-100 text-green-700");
+                    generateModal.classList.add('hidden'); // Закрити модальне вікно після успіху
+
+                } else {
+                    const errorMessage = result.error?.message || "Не вдалося отримати дані Base64 із відповіді моделі.";
+                    throw new Error(errorMessage);
+                }
+
+            } catch (error) {
+                console.error("Generation failed:", error);
+                resultText.innerHTML = `<p class="text-red-500">Помилка генерації: ${error.message}. Перевірте промпт та спробуйте ще раз.</p>`;
+                showMessage("Помилка генерації зображення.", "bg-red-100 text-red-700");
+            } finally {
+                // Вимикаємо індикатор завантаження
+                genButtonIcon.textContent = "Створити!";
+                genButtonSpinner.classList.add('hidden');
+                startGenerationButton.disabled = false;
+            }
+        }
+        
+        /**
+         * Завантажує згенероване Base64 зображення на піксельний канвас.
+         * @param {string} dataUrl - Base64 Data URL зображення.
+         */
+        function loadBase64ImageToCanvas(dataUrl) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = function() {
+                    const tempCanvas = document.createElement('canvas');
+                    const tempCtx = tempCanvas.getContext('2d');
+                    
+                    // Визначаємо розмір пікселя для цільової сітки
+                    const pixelSize = GRID_SIZE; 
+                    
+                    // Зміна розміру тимчасового канвасу до розміру сітки
+                    tempCanvas.width = pixelSize;
+                    tempCanvas.height = pixelSize;
+
+                    // Малюємо оригінальне зображення на новому, меншому канвасі. 
+                    // Це автоматично масштабує зображення та створює пікселізацію.
+                    tempCtx.drawImage(img, 0, 0, pixelSize, pixelSize);
+
+                    // Отримуємо дані про пікселі з масштабованого зображення
+                    const imageData = tempCtx.getImageData(0, 0, pixelSize, pixelSize);
+                    const data = imageData.data;
+                    
+                    // Оновлюємо PIXEL_DATA
+                    const newPixelData = Array(pixelSize).fill(0).map(() => Array(pixelSize).fill(null));
+                    
+                    for (let y = 0; y < pixelSize; y++) {
+                        for (let x = 0; x < pixelSize; x++) {
+                            const i = (y * pixelSize + x) * 4;
+                            const r = data[i];
+                            const g = data[i + 1];
+                            const b = data[i + 2];
+                            const a = data[i + 3];
+
+                            // Пропускаємо повністю прозорі або повністю білі пікселі
+                            if (a > 128) { // Якщо достатньо непрозорий
+                                if (r !== 255 || g !== 255 || b !== 255) { // І не білий
+                                    newPixelData[y][x] = rgbToHex(r, g, b);
+                                }
+                            }
+                        }
+                    }
+
+                    PIXEL_DATA = newPixelData;
+                    // Оновлюємо сітку, якщо вона змінилася (хоча тут ми використовуємо GRID_SIZE)
+                    // Важливо: ми не змінюємо GRID_SIZE, а лише завантажуємо дані у поточну сітку.
+                    
+                    // Повне перемальовування
+                    drawCanvas();
+                    resolve();
+                };
+                img.onerror = reject;
+                img.src = dataUrl;
+            });
+        }
+
+
+        // ---------------------------------------------
+        // Обробники Подій
+        // ---------------------------------------------
+
+        // 1. Події миші/дотику для малювання/стирання/заливки (без змін)
+        canvas.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            if (currentTool === 'fill') {
+                handleDrawing(e, true); 
+                isDrawing = false;
+            } else {
+                isDrawing = true;
+                handleDrawing(e);
+            }
+        });
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDrawing && currentTool !== 'fill') {
+                e.preventDefault();
+                handleDrawing(e);
+            }
+        });
+        document.addEventListener('mouseup', () => {
+            isDrawing = false;
+        });
+
+        // Дотик (для мобільних пристроїв)
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (currentTool === 'fill') {
+                handleDrawing(e, true);
+                isDrawing = false;
+            } else {
+                isDrawing = true;
+                handleDrawing(e);
+            }
+        }, { passive: false });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            if (isDrawing && currentTool !== 'fill') {
+                e.preventDefault();
+                handleDrawing(e);
+            }
+        }, { passive: false });
+        
+        document.addEventListener('touchend', () => {
+            isDrawing = false;
+        });
+
+
+        // 2. Зміна кольору 
+        colorPicker.addEventListener('input', (e) => {
+            currentColor = e.target.value;
+            if (currentTool !== 'fill' && currentTool !== 'eraser') {
+                setTool('pen'); 
+            }
+        });
+
+        // 3. Зміна розміру сітки
+        gridSizeSlider.addEventListener('input', (e) => {
+            const newSize = parseInt(e.target.value);
+            gridSizeValueDisplay.textContent = `${newSize}x${newSize}`;
+            if (newSize !== GRID_SIZE) {
+                initializeGrid(newSize);
+            }
+        });
+        
+        // 4. Перемикання інструментів (Flyout logic)
+        mainToolButton.addEventListener('click', () => {
+            const isHidden = toolFlyout.classList.toggle('hidden');
+            if (isHidden) {
+                toolArrow.classList.remove('rotate-180');
+            } else {
+                toolArrow.classList.add('rotate-180');
+            }
+        });
+        document.getElementById('penToolButton').addEventListener('click', (e) => setTool(e.currentTarget.dataset.tool));
+        document.getElementById('rainbowToolButton').addEventListener('click', (e) => setTool(e.currentTarget.dataset.tool)); 
+        document.getElementById('randomToolButton').addEventListener('click', (e) => setTool(e.currentTarget.dataset.tool)); 
+        document.getElementById('eraserToolButton').addEventListener('click', (e) => setTool(e.currentTarget.dataset.tool));
+        document.getElementById('fillToolButton').addEventListener('click', (e) => setTool(e.currentTarget.dataset.tool));
+
+        // 5. Перемикання Ефектів (Flyout logic)
+        mainEffectButton.addEventListener('click', () => {
+            const isHidden = effectFlyout.classList.toggle('hidden');
+            if (isHidden) {
+                effectArrow.classList.remove('rotate-180');
+            } else {
+                effectArrow.classList.add('rotate-180');
+            }
+        });
+        document.getElementById('negativeEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect));
+        document.getElementById('grayscaleEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect));
+        document.getElementById('sepiaEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect));
+        document.getElementById('brightenEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect));
+        document.getElementById('darkenEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect));
+        document.getElementById('nightEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect));
+        document.getElementById('iceEffectItem').addEventListener('click', (e) => setEffect(e.currentTarget.dataset.effect)); 
+
+
+        // 6. Закриття flyout при кліку поза ним
+        document.addEventListener('click', (e) => {
+            const toolContainer = mainToolButton.closest('.relative');
+            const effectContainer = mainEffectButton.closest('.relative');
+
+            // Закриття Tool flyout
+            if (!toolContainer.contains(e.target) && !toolFlyout.classList.contains('hidden')) {
+                toolFlyout.classList.add('hidden');
+                toolArrow.classList.remove('rotate-180');
+            }
+            // Закриття Effect flyout
+            if (!effectContainer.contains(e.target) && !effectFlyout.classList.contains('hidden')) {
+                effectFlyout.classList.add('hidden');
+                effectArrow.classList.remove('rotate-180');
+            }
+        });
+        
+        // 7. Кнопки дій
+        clearButton.addEventListener('click', () => {
+            initializeGrid(GRID_SIZE); 
+            showMessage("Канвас очищено!", "bg-green-100 text-green-700");
+        });
+        
+        saveButton.addEventListener('click', saveArt); 
+        
+        galleryButton.addEventListener('click', () => { 
+            if (isAuthReady) {
+                galleryModal.classList.remove('hidden');
+                renderGalleryList(); 
+            } else {
+                showMessage("Зачекайте, поки ініціалізується Firebase...", "bg-yellow-100 text-yellow-700");
+            }
+        });
+
+        document.getElementById('closeGalleryButton').addEventListener('click', () => {
+            galleryModal.classList.add('hidden');
+        });
+
+        // 8. Логіка Генерації
+        aiGenerateButton.addEventListener('click', () => {
+            if (isAuthReady) {
+                generateModal.classList.remove('hidden');
+                promptInput.value = "";
+                resultText.innerHTML = '<p class="text-gray-400 text-sm">Зображення з\'явиться тут.</p>';
+                genButtonIcon.textContent = "Створити!";
+                genButtonSpinner.classList.add('hidden');
+            } else {
+                showMessage("Зачекайте, поки ініціалізується Firebase...", "bg-yellow-100 text-yellow-700");
+            }
+        });
+        
+        document.getElementById('closeGenerateButton').addEventListener('click', () => {
+            generateModal.classList.add('hidden');
+        });
+
+        startGenerationButton.addEventListener('click', () => {
+            const prompt = promptInput.value.trim();
+            if (prompt.length < 5) {
+                resultText.innerHTML = '<p class="text-red-500">Введіть детальніший опис (мінімум 5 символів).</p>';
+                return;
+            }
+            generateArtFromPrompt(prompt);
+        });
+
+        // 9. Кнопка "Завантажити PNG" (без змін)
+        downloadButton.addEventListener('click', () => {
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            const outputSize = 512; 
+            tempCanvas.width = outputSize;
+            tempCanvas.height = outputSize;
+
+            const cellSize = outputSize / GRID_SIZE;
+            
+            tempCtx.fillStyle = '#ffffff';
+            tempCtx.fillRect(0, 0, outputSize, outputSize);
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const color = PIXEL_DATA[r][c];
+                    if (color) {
+                        tempCtx.fillStyle = color;
+                        tempCtx.fillRect(
+                            Math.floor(c * cellSize), 
+                            Math.floor(r * cellSize), 
+                            Math.ceil(cellSize), 
+                            Math.ceil(cellSize)
+                        );
+                    }
+                }
+            }
+            
+            const dataURL = tempCanvas.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = dataURL;
+            a.download = `pixel_art_${GRID_SIZE}x${GRID_SIZE}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            
+            showMessage("Зображення PNG завантажено!", "bg-blue-100 text-blue-700");
+        });
+
+        // 10. Адаптивність (перемальовування при зміні розміру вікна)
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            drawCanvas();
+        });
+
+        // 11. Ініціалізація при завантаженні
+        window.onload = function() {
+            setupFirebase(); // Ініціалізація Firebase
+            initializeGrid(GRID_SIZE);
+            setTool('pen'); 
+        };
+
+    </script>
+</body>
+</html>
